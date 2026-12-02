@@ -1,6 +1,8 @@
+import '../theme/app_spacing.dart';
+
 import 'package:flutter/material.dart';
 
-import '../data.dart';
+import '../../utils/error_message.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.onLogin});
@@ -42,14 +44,16 @@ class _LoginPageState extends State<LoginPage> {
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: AppSpacing.of(context).pagePadding,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: AutofillGroup(
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 18),
+                    padding: EdgeInsets.only(
+                      bottom: AppSpacing.of(context).card,
+                    ),
                     child: Column(
                       children: [
                         ClipRRect(
@@ -60,7 +64,7 @@ class _LoginPageState extends State<LoginPage> {
                             height: 76,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        SizedBox(height: AppSpacing.of(context).md),
                         Text(
                           'Rukun',
                           style: Theme.of(context).textTheme.headlineMedium
@@ -73,9 +77,9 @@ class _LoginPageState extends State<LoginPage> {
                           'Bersama, lebih tertata.',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                         ),
                       ],
@@ -84,7 +88,7 @@ class _LoginPageState extends State<LoginPage> {
                   Card(
                     margin: EdgeInsets.zero,
                     child: Padding(
-                      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 18 : 22),
+                      padding: EdgeInsets.all(AppSpacing.of(context).card),
                       child: Form(
                         key: _form,
                         child: Column(
@@ -95,23 +99,24 @@ class _LoginPageState extends State<LoginPage> {
                               style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
-                            const SizedBox(height: 8),
+                            SizedBox(height: AppSpacing.of(context).sm),
                             Text(
                               'Masuk untuk mengelola acara dan berkolaborasi dengan panitia.',
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: AppSpacing.of(context).xl),
                             TextFormField(
                               controller: _identity,
                               enabled: !_busy,
                               decoration: const InputDecoration(
                                 labelText: 'Email atau username',
-                                hintText: 'Contoh: nama@email.com atau nama.pengguna',
+                                hintText:
+                                    'Contoh: nama@email.com atau nama.pengguna',
                                 prefixIcon: Icon(Icons.alternate_email),
                               ),
                               keyboardType: TextInputType.text,
@@ -122,7 +127,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ? null
                                   : 'Masukkan email atau username',
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: AppSpacing.of(context).lg),
                             TextFormField(
                               controller: _password,
                               enabled: !_busy,
@@ -151,32 +156,34 @@ class _LoginPageState extends State<LoginPage> {
                                   : null,
                             ),
                             if (_error != null) ...[
-                              const SizedBox(height: 16),
+                              SizedBox(height: AppSpacing.of(context).lg),
                               Container(
-                                padding: const EdgeInsets.all(12),
+                                padding: EdgeInsets.all(
+                                  AppSpacing.of(context).md,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.errorContainer,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .errorContainer,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Row(
+                                  spacing: AppSpacing.of(context).md,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Icon(
                                       Icons.error_outline,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onErrorContainer,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onErrorContainer,
                                     ),
-                                    const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
                                         _error!,
                                         style: TextStyle(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onErrorContainer,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onErrorContainer,
                                         ),
                                       ),
                                     ),
@@ -184,47 +191,53 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 24),
+                            SizedBox(height: AppSpacing.of(context).section),
                             // Align(
                             //   alignment: Alignment.centerRight,
-                              // child: FilledButton(
-                              FilledButton(
-                                style: ButtonStyle(
-                                  backgroundColor: WidgetStateProperty.resolveWith<Color?>(
-                                    (states) {
-                                      if (states.contains(WidgetState.disabled)) return null;
-                                      if (states.contains(WidgetState.hovered)) {
+                            // child: FilledButton(
+                            FilledButton(
+                              style: ButtonStyle(
+                                backgroundColor:
+                                    WidgetStateProperty.resolveWith<Color?>((
+                                      states,
+                                    ) {
+                                      if (states.contains(WidgetState.disabled))
+                                        return null;
+                                      if (states.contains(
+                                        WidgetState.hovered,
+                                      )) {
                                         return Colors.blue[900];
                                       }
                                       return Colors.blue;
-                                    }
-                                  ),
-                                  foregroundColor: const WidgetStatePropertyAll(Colors.black),
+                                    }),
+                                foregroundColor: const WidgetStatePropertyAll(
+                                  Colors.black,
                                 ),
-                                onPressed: _busy ? null : _login,
-                                child: _busy
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Text('Masuk'),
                               ),
+                              onPressed: _busy ? null : _login,
+                              child: _busy
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Masuk'),
+                            ),
                             // ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: AppSpacing.of(context).xl),
                             Text(
                               'Belum memiliki akun atau lupa kata sandi?',
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: AppSpacing.of(context).xs),
                             Text(
                               'Hubungi administrator kepanitiaan Anda.',
                               textAlign: TextAlign.center,

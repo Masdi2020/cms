@@ -26,3 +26,36 @@ $$;
 
 revoke all on function public.email_for_username(text) from public;
 grant execute on function public.email_for_username(text) to anon, authenticated;
+
+-- Upgrade the Auth trigger function on older databases too.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    insert into public.users (
+        id,
+        name,
+        email,
+        phone,
+        username,
+        role
+    )
+    values (
+        new.id,
+        coalesce(
+            new.raw_user_meta_data ->> 'name',
+            split_part(new.email, '@', 1),
+            'User'
+        ),
+        new.email,
+        new.raw_user_meta_data ->> 'phone',
+        lower(new.raw_user_meta_data ->> 'username'),
+        'user'::public.user_role
+    );
+
+    return new;
+end;
+$$;

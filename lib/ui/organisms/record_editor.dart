@@ -1,34 +1,12 @@
+import '../templates/app_modal.dart';
+import '../theme/app_spacing.dart';
+
 import 'package:flutter/material.dart';
 
-import '../data.dart';
-
-class ResponsiveContent extends StatelessWidget {
-  const ResponsiveContent({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 1080),
-      child: child,
-    ),
-  );
-}
-
-class Field {
-  const Field(
-    this.key,
-    this.label, {
-    this.options,
-    this.required = true,
-    this.lines = 1,
-    this.kind = 'text',
-  });
-  final String key, label, kind;
-  final Map<String, String>? options;
-  final bool required;
-  final int lines;
-}
+import '../../models/db_row.dart';
+import '../../models/form_field.dart';
+import '../../requests/record_request.dart';
+import '../../utils/error_message.dart';
 
 Future<bool?> editRecord(
   BuildContext context, {
@@ -36,11 +14,16 @@ Future<bool?> editRecord(
   required List<Field> fields,
   DbRow? initial,
   required Future<void> Function(DbRow) save,
-}) => showDialog<bool>(
+}) => showAppModal<bool>(
   context: context,
-  barrierDismissible: false,
-  builder: (_) =>
-      _Editor(title: title, fields: fields, initial: initial ?? {}, save: save),
+  dismissible: false,
+  builder: (_, bottomSheet) => _Editor(
+    title: title,
+    fields: fields,
+    initial: initial ?? {},
+    save: save,
+    bottomSheet: bottomSheet,
+  ),
 );
 
 class _Editor extends StatefulWidget {
@@ -49,7 +32,9 @@ class _Editor extends StatefulWidget {
     required this.fields,
     required this.initial,
     required this.save,
+    required this.bottomSheet,
   });
+  final bool bottomSheet;
   final String title;
   final List<Field> fields;
   final DbRow initial;
@@ -79,26 +64,17 @@ class _EditorState extends State<_Editor> {
 
   Future<void> submit() async {
     if (!form.currentState!.validate()) return;
-    final row = <String, dynamic>{};
-    for (final f in widget.fields) {
-      final v = f.options == null
-          ? controllers[f.key]!.text.trim()
-          : values[f.key]?.toString();
-      row[f.key] = v == null || v.isEmpty ? null : v;
-    }
-    if (row['start_date'] != null &&
-        row['end_date'] != null &&
-        DateTime.parse(row['end_date'])
-            .isBefore(DateTime.parse(row['start_date']))) {
-      setState(
-        () => error = 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
-      );
+    late final DbRow row;
+    try {
+      row = RecordRequest.prepare(widget.fields, {
+        for (final field in widget.fields)
+          field.key: field.options == null
+              ? controllers[field.key]!.text
+              : values[field.key],
+      });
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
       return;
-    }
-    if (row['deadline'] != null) {
-      row['deadline'] = DateTime.parse(row['deadline'])
-          .toUtc()
-          .toIso8601String();
     }
     setState(() {
       busy = true;
@@ -120,10 +96,8 @@ class _EditorState extends State<_Editor> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
-    child: AlertDialog(
-      scrollable: true,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    child: AppModal(
+      bottomSheet: widget.bottomSheet,
       title: Text(widget.title),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
@@ -132,9 +106,13 @@ class _EditorState extends State<_Editor> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final f in widget.fields)
+              for (final (index, f) in widget.fields.indexed)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
+                  padding: EdgeInsets.only(
+                    bottom: index == widget.fields.length - 1
+                        ? 0
+                        : AppSpacing.of(context).lg,
+                  ),
                   child: f.options != null
                       ? DropdownButtonFormField<String>(
                           initialValue:
@@ -168,9 +146,10 @@ class _EditorState extends State<_Editor> {
                             'email' => TextInputType.emailAddress,
                             'url' => TextInputType.url,
                             'phone' => TextInputType.phone,
-                            _ => f.lines > 1
-                                ? TextInputType.multiline
-                                : TextInputType.text,
+                            _ =>
+                              f.lines > 1
+                                  ? TextInputType.multiline
+                                  : TextInputType.text,
                           },
                           textCapitalization:
                               f.kind == 'email' ||
@@ -214,15 +193,27 @@ class _EditorState extends State<_Editor> {
                           onTap: f.kind.startsWith('date')
                               ? () async {
                                   final now = DateTime.now();
+                                  final initialDate =
+                                      DateTime.tryParse(
+                                        controllers[f.key]!.text,
+                                      )?.toLocal() ??
+                                      now;
+                                  final earliest = initialDate.isBefore(now)
+                                      ? initialDate
+                                      : now;
+                                  final latest = initialDate.isAfter(now)
+                                      ? initialDate
+                                      : now;
                                   final date = await showDatePicker(
                                     context: context,
-                                    initialDate:
-                                        DateTime.tryParse(
-                                          controllers[f.key]!.text,
-                                        )?.toLocal() ??
-                                        now,
-                                    firstDate: DateTime(2000),
-                                    lastDate: DateTime(2100),
+                                    initialDate: initialDate,
+                                    // Rolling range also includes existing historical dates.
+                                    firstDate: DateTime(earliest.year - 100),
+                                    lastDate: DateTime(
+                                      latest.year + 100,
+                                      12,
+                                      31,
+                                    ),
                                   );
                                   if (date == null || !context.mounted) {
                                     return;
@@ -250,37 +241,13 @@ class _EditorState extends State<_Editor> {
                                       : selected.toIso8601String();
                                 }
                               : null,
-                          validator: (v) {
-                            final text = v?.trim() ?? '';
-                            if (text.isEmpty) {
-                              return f.required
-                                  ? '${f.label} wajib diisi'
-                                  : null;
-                            }
-                            if (f.kind == 'email' &&
-                                !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                    .hasMatch(text)) {
-                              return 'Email tidak valid';
-                            }
-                            if (f.kind == 'password' && text.length < 8) {
-                              return 'Gunakan minimal 8 karakter';
-                            }
-                            if (f.kind == 'url') {
-                              final uri = Uri.tryParse(text);
-                              if (uri == null ||
-                                  !['http', 'https'].contains(uri.scheme) ||
-                                  uri.host.isEmpty) {
-                                return 'Masukkan URL http/https yang valid';
-                              }
-                            }
-                            return null;
-                          },
+                          validator: (v) => RecordRequest.validateField(f, v),
                         ),
                 ),
               if (error != null)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.all(AppSpacing.of(context).md),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.errorContainer,
                     borderRadius: BorderRadius.circular(12),
@@ -297,8 +264,14 @@ class _EditorState extends State<_Editor> {
         ),
       ),
       actions: [
-        TextButton(
+        FilledButton.tonal(
           onPressed: busy ? null : () => Navigator.pop(context),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context)
+                .colorScheme
+                .surfaceContainerHighest,
+            foregroundColor: Theme.of(context).colorScheme.primary,
+          ),
           child: const Text('Batal'),
         ),
         FilledButton(
@@ -312,129 +285,6 @@ class _EditorState extends State<_Editor> {
               : const Text('Simpan'),
         ),
       ],
-    ),
-  );
-}
-
-Future<bool> confirmDelete(BuildContext context, String name, {String action = 'Hapus'}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        icon: Icon(
-          Icons.warning_amber_rounded,
-          color: Theme.of(context).colorScheme.error,
-          size: 32,
-        ),
-        title: Text('$action data?'),
-        content: Text(
-          'Hapus "$name" beserta data terkait? Tindakan ini tidak dapat dibatalkan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
-void notifyError(BuildContext context, Object e) =>
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(errorMessage(e))));
-
-class EmptyState extends StatelessWidget {
-  const EmptyState(this.message, {super.key, this.icon = Icons.inbox_outlined, this.title});
-  final String message;
-  final IconData icon;
-  final String? title;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Icon(icon, size: 28, color: Theme.of(context).colorScheme.primary),
-            ),
-          ),
-          if (title != null) ...[
-            const SizedBox(height: 12),
-            Text(title!, style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class LoadingState extends StatelessWidget {
-  const LoadingState({super.key, this.message = 'Memuat data…'});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 16),
-          Text(message, style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
-    ),
-  );
-}
-
-class LoadError extends StatelessWidget {
-  const LoadError(this.error, this.retry, {super.key});
-  final Object error;
-  final VoidCallback retry;
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.cloud_off_outlined,
-            size: 48,
-            color: Theme.of(context).colorScheme.error,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            errorMessage(error),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: retry, child: const Text('Coba lagi')),
-        ],
-      ),
     ),
   );
 }

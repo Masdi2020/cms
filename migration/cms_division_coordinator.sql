@@ -35,3 +35,21 @@ drop trigger if exists divisions_guard_update on public.divisions;
 create trigger divisions_guard_update
 before update on public.divisions
 for each row execute function public.guard_division_update();
+
+-- Coordinators can open their assigned event without a separate membership.
+create or replace function public.can_access_event(p_event_id bigint)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select
+        public.is_admin()
+        or public.is_event_chair(p_event_id)
+        or public.is_event_member(p_event_id)
+        or exists (
+            select 1 from public.divisions d
+            where d.event_id = p_event_id and d.coordinator_id = auth.uid()
+        );
+$$;

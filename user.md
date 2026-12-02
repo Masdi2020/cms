@@ -2,7 +2,7 @@
 - user: dimasramadhani876@gmail.com
 - pass: K1w@ndim
 
-# Ketupat
+# Ketua Panitia
 - user: masdi2005
 - passs: Kiwandim
 

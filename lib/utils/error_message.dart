@@ -1,51 +1,20 @@
+import '../models/record_unavailable.dart';
+import '../services/attachment_service.dart';
+import '../models/task_conflict.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-typedef DbRow = Map<String, dynamic>;
-const statusLabels = {
-  'todo': 'Belum dimulai',
-  'in_progress': 'Sedang dikerjakan',
-  'done': 'Selesai',
-};
-const priorityLabels = {'low': 'Rendah', 'medium': 'Sedang', 'high': 'Tinggi'};
-
-class CmsRepository {
-  CmsRepository(this.client);
-  final SupabaseClient client;
-  String get uid => client.auth.currentUser!.id;
-  Future<List<DbRow>> rows(
-    String table, {
-    String? column,
-    Object? value,
-  }) async {
-    var query = client.from(table).select();
-    if (column != null && value != null) query = query.eq(column, value);
-    return await query.order('id');
-  }
-
-  Future<void> save(String table, DbRow values, [Object? id]) async {
-    if (id == null) {
-      await client.from(table).insert(values);
-    } else {
-      await client.from(table).update(values).eq('id', id);
-    }
-  }
-
-  Future<void> remove(String table, Object id) async =>
-      await client.from(table).delete().eq('id', id);
-  Future<DbRow> profile() =>
-      client.from('users').select().eq('id', uid).single();
-}
-
-double taskProgress(List<DbRow> tasks) => tasks.isEmpty
-    ? 0
-    : tasks.where((t) => t['status'] == 'done').length / tasks.length;
-String dateLabel(Object? value) {
-  final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
-  if (date == null) return 'Belum ditentukan';
-  return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-}
-
 String errorMessage(Object error) {
+  if (error is RecordUnavailable) {
+    return 'Data sudah dihapus atau Anda tidak lagi memiliki akses. Kembali ke halaman sebelumnya.';
+  }
+  if (error is TaskConflict ||
+      (error is PostgrestException && error.code == '40001')) {
+    return 'Tugas sudah berubah atau tidak tersedia. Tutup form, muat ulang tugas, lalu periksa perubahan sebelum menyimpan kembali.';
+  }
+  if (error is AttachmentCleanupFailure) {
+    return 'Lampiran gagal disimpan dan file unggahan belum berhasil dibersihkan. Hubungi pengelola untuk membersihkan file tersebut.';
+  }
   if (error is AuthException) {
     return 'Login gagal. Periksa email dan kata sandi Anda.';
   }

@@ -147,13 +147,14 @@ create table public.tasks (
     deadline timestamptz,
     priority public.task_priority not null default 'medium',
     status public.task_status not null default 'todo',
+    version bigint not null default 1,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
 
 -- ============================================================
 -- 7. ATTACHMENTS
--- MVP: satu task memiliki satu lampiran.
+-- Satu task dapat memiliki beberapa lampiran.
 -- type = file -> file_name + file_path
 -- type = link -> url
 -- ============================================================
@@ -173,7 +174,6 @@ create table public.attachments (
     file_path varchar(500),
     url text,
     created_at timestamptz not null default now(),
-    constraint attachments_task_unique unique (task_id),
     constraint attachments_type_check
         check (
             (
@@ -382,7 +382,11 @@ as $$
     select
         public.is_admin()
         or public.is_event_chair(p_event_id)
-        or public.is_event_member(p_event_id);
+        or public.is_event_member(p_event_id)
+        or exists (
+            select 1 from public.divisions d
+            where d.event_id = p_event_id and d.coordinator_id = auth.uid()
+        );
 $$;
 
 -- ============================================================
